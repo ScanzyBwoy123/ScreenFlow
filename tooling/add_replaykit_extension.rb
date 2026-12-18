@@ -26,6 +26,7 @@ unless project.targets.any? { |target| target.name == target_name }
 
   group = project.main_group.find_subpath('ScreenFlowBroadcast', true)
   group.set_source_tree('<group>')
+  group.path = 'ScreenFlowBroadcast'
   source = group.new_file('SampleHandler.swift')
   extension.source_build_phase.add_file_reference(source)
   group.new_file('Info.plist')
