@@ -16,6 +16,8 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>ScreenFlow saves your screen recordings to your Photos library.</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionAttributes</key>
