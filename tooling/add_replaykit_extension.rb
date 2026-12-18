@@ -43,7 +43,7 @@ unless project.targets.any? { |target| target.name == target_name }
   dependency = project.new(Xcodeproj::Project::Object::PBXTargetDependency)
   proxy = project.new(Xcodeproj::Project::Object::PBXContainerItemProxy)
   proxy.container_portal = project.root_object.uuid
-  proxy.proxy_type = 1
+  proxy.proxy_type = '1'
   proxy.remote_global_id_string = extension.uuid
   proxy.remote_info = extension.name
   dependency.name = extension.name
