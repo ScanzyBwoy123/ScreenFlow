@@ -28,8 +28,8 @@ unless project.targets.any? { |target| target.name == target_name }
   group.set_source_tree('<group>')
   source = group.new_file('SampleHandler.swift')
   extension.source_build_phase.add_file_reference(source)
-  info = group.new_file('Info.plist')
-  entitlements = group.new_file('ScreenFlowBroadcast.entitlements')
+  group.new_file('Info.plist')
+  group.new_file('ScreenFlowBroadcast.entitlements')
 
   runner.build_configurations.each do |config|
     config.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'Runner/Runner.entitlements'
@@ -42,7 +42,7 @@ unless project.targets.any? { |target| target.name == target_name }
 
   dependency = project.new(Xcodeproj::Project::Object::PBXTargetDependency)
   proxy = project.new(Xcodeproj::Project::Object::PBXContainerItemProxy)
-  proxy.container_portal = project.root_object
+  proxy.container_portal = project.root_object.uuid
   proxy.proxy_type = 1
   proxy.remote_global_id_string = extension.uuid
   proxy.remote_info = extension.name
