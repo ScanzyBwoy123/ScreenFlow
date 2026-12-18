@@ -396,12 +396,25 @@ class ScreenRecordingService : Service() {
     private fun showFloatingControlsIfEnabled() {
         val enabled = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
             .getBoolean("flutter.floating_controls_enabled", false)
-        if (!enabled || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this))) return
-        floatingControls = FloatingControlsOverlay(
-            this,
-            { shouldPause -> if (shouldPause) pauseCapture() else resumeCapture() },
-            { stopCapture() }
-        ).also { it.show() }
+        if (!enabled) {
+            emitState("floating_controls_error", "Floating controls are disabled in ScreenFlow settings.")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            emitState("floating_controls_error", "Android overlay permission is not active for ScreenFlow.")
+            return
+        }
+        try {
+            val overlay = FloatingControlsOverlay(
+                this,
+                { shouldPause -> if (shouldPause) pauseCapture() else resumeCapture() },
+                { stopCapture() }
+            )
+            floatingControls = if (overlay.show()) overlay else null
+        } catch (error: Exception) {
+            floatingControls = null
+            emitState("floating_controls_error", "Floating controls failed: ${error.message ?: error.javaClass.simpleName}")
+        }
     }
 
     override fun onDestroy() {
