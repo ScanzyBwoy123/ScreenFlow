@@ -49,6 +49,14 @@ unless project.targets.any? { |target| target.name == target_name }
   runner.build_phases.delete(embed_phase)
   runner.build_phases.insert(runner.build_phases.index(thin_binary_phase), embed_phase)
 
+  # Embed the ReplayKit extension before Flutter's Thin Binary phase.
+  # Copying the .appex after Thin Binary creates an Xcode dependency cycle.
+  thin_binary_phase = runner.build_phases.find { |phase| phase.display_name == 'Thin Binary' }
+  abort 'Runner Thin Binary build phase was not found' unless thin_binary_phase
+
+  runner.build_phases.delete(embed_phase)
+  runner.build_phases.insert(runner.build_phases.index(thin_binary_phase), embed_phase)
+
   dependency = project.new(Xcodeproj::Project::Object::PBXTargetDependency)
   proxy = project.new(Xcodeproj::Project::Object::PBXContainerItemProxy)
   proxy.container_portal = project.root_object.uuid
