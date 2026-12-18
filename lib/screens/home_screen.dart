@@ -20,6 +20,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String _statusMessage = 'Ready when you are.';
   bool _microphoneEnabled = true;
   bool _busy = false;
+  List<Map<String, dynamic>> _recordings = [];
+  bool _loadingLibrary = false;
 
   bool get _isRecording => _recordingState == 'recording';
   bool get _isPaused => _recordingState == 'paused';
@@ -27,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _loadRecordings();
     _recordingSubscription = RecordingService.events.listen(
       _handleRecordingEvent,
       onError: (Object error) {
@@ -55,6 +58,59 @@ class _HomeScreenState extends State<HomeScreen> {
       _statusMessage = message;
       _busy = false;
     });
+    if (state == 'stopped') _loadRecordings();
+  }
+
+  Future<void> _loadRecordings() async {
+    if (_loadingLibrary) return;
+    setState(() => _loadingLibrary = true);
+    try {
+      final items = await RecordingService.getRecordings();
+      if (mounted) setState(() => _recordings = items);
+    } catch (error) {
+      _showMessage('Could not load recordings: $error');
+    } finally {
+      if (mounted) setState(() => _loadingLibrary = false);
+    }
+  }
+
+  String _formatDuration(dynamic value) {
+    final seconds = ((value as num?) ?? 0).toInt() ~/ 1000;
+    final minutes = seconds ~/ 60;
+    return '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  String _formatSize(dynamic value) {
+    final bytes = ((value as num?) ?? 0).toDouble();
+    return bytes >= 1024 * 1024
+        ? '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+        : '${(bytes / 1024).toStringAsFixed(0)} KB';
+  }
+
+  Future<void> _deleteRecording(Map<String, dynamic> item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete recording?'),
+        content: Text('Delete ${item['name']} from this device?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final deleted = await RecordingService.deleteRecording(item['uri'] as String);
+      if (deleted) {
+        _showMessage('Recording deleted.');
+        _loadRecordings();
+      } else {
+        _showMessage('The recording could not be deleted.');
+      }
+    } catch (error) {
+      _showMessage('Delete failed: $error');
+    }
   }
 
   void _showMessage(String message) {
@@ -143,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 28),
                   _buildLibraryHeader(),
                   const SizedBox(height: 13),
-                  _buildEmptyLibrary(),
+                  _buildLibraryContent(),
                   const SizedBox(height: 24),
                   _buildFooter(),
                 ]),
@@ -303,7 +359,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Row(children: [
       Expanded(child: _ActionTile(icon: Icons.camera_alt_rounded, title: 'Screenshot', subtitle: 'Capture screen', onTap: () => _comingSoon('Screenshot capture'))),
       const SizedBox(width: 12),
-      Expanded(child: _ActionTile(icon: Icons.video_library_rounded, title: 'Recordings', subtitle: 'Your media', onTap: () => _comingSoon('Media library'))),
+      Expanded(child: _ActionTile(icon: Icons.video_library_rounded, title: 'Recordings', subtitle: 'Your media', onTap: _loadRecordings)),
     ]);
   }
 
@@ -337,6 +393,31 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
+  Widget _buildLibraryContent() {
+    if (_loadingLibrary && _recordings.isEmpty) {
+      return const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(color: _accent)));
+    }
+    if (_recordings.isEmpty) return _buildEmptyLibrary();
+    return Column(children: _recordings.map(_buildRecordingTile).toList());
+  }
+
+  Widget _buildRecordingTile(Map<String, dynamic> item) {
+    final uri = item['uri'] as String;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(17)),
+      child: ListTile(
+        leading: Container(width: 48, height: 48, decoration: BoxDecoration(color: _accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(13)), child: const Icon(Icons.play_circle_fill_rounded, color: _accent, size: 29)),
+        title: Text(item['name'] as String? ?? 'ScreenFlow recording', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        subtitle: Text('${_formatDuration(item['duration'])}  ·  ${_formatSize(item['size'])}', style: const TextStyle(color: Color(0xFF84919C), fontSize: 10)),
+        onTap: () async {
+          try { await RecordingService.openRecording(uri); } catch (error) { _showMessage('Could not open video: $error'); }
+        },
+        trailing: IconButton(icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFF84919C)), onPressed: () => _deleteRecording(item)),
+      ),
+    );
+  }
+
   Widget _buildEmptyLibrary() {
     return Container(
       width: double.infinity,
@@ -347,7 +428,7 @@ class _HomeScreenState extends State<HomeScreen> {
         SizedBox(height: 9),
         Text('Nothing captured yet', style: TextStyle(fontWeight: FontWeight.w600)),
         SizedBox(height: 4),
-        Text('Saved recordings will appear here. Library browsing is next.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF84919C), fontSize: 11)),
+        Text('Your ScreenFlow videos will appear here.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF84919C), fontSize: 11)),
       ]),
     );
   }
