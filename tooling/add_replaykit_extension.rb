@@ -26,10 +26,10 @@ unless project.targets.any? { |target| target.name == target_name }
 
   group = project.main_group.find_subpath('ScreenFlowBroadcast', true)
   group.set_source_tree('<group>')
-  source = group.new_file('ScreenFlowBroadcast/SampleHandler.swift')
+  source = group.new_file('SampleHandler.swift')
   extension.source_build_phase.add_file_reference(source)
-  info = group.new_file('ScreenFlowBroadcast/Info.plist')
-  entitlements = group.new_file('ScreenFlowBroadcast/ScreenFlowBroadcast.entitlements')
+  info = group.new_file('Info.plist')
+  entitlements = group.new_file('ScreenFlowBroadcast.entitlements')
 
   runner.build_configurations.each do |config|
     config.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'Runner/Runner.entitlements'
@@ -40,8 +40,8 @@ unless project.targets.any? { |target| target.name == target_name }
   build_file = embed_phase.add_file_reference(extension.product_reference)
   build_file.settings = { 'ATTRIBUTES' => ['CodeSignOnCopy', 'RemoveHeadersOnCopy'] }
 
-  dependency = project.new(PBXTargetDependency)
-  proxy = project.new(PBXContainerItemProxy)
+  dependency = project.new(Xcodeproj::Project::Object::PBXTargetDependency)
+  proxy = project.new(Xcodeproj::Project::Object::PBXContainerItemProxy)
   proxy.container_portal = project.root_object
   proxy.proxy_type = 1
   proxy.remote_global_id_string = extension.uuid
