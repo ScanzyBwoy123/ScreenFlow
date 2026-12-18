@@ -21,7 +21,7 @@ jobs:
           cache: true
 
       - name: Generate native platform scaffolding
-        run: flutter create --platforms=android,ios .
+        run: flutter create --org com.screenflow --project-name screenflow --platforms=android,ios .
 
       - name: Install dependencies
         run: flutter pub get
