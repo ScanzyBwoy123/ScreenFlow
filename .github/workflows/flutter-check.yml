@@ -54,3 +54,34 @@ jobs:
           name: screenflow-android-debug
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+
+  ios-build:
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate iOS project scaffolding
+        run: flutter create --org com.screenflow --project-name screenflow --platforms=ios .
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Build iOS without code signing
+        run: flutter build ios --no-codesign
+
+      - name: Upload unsigned iOS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenflow-ios-unsigned
+          path: build/ios/iphoneos/Runner.app
+          if-no-files-found: error
