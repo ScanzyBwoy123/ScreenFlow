@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/recording_service.dart';
+import 'settings_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -30,6 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadRecordings();
+    _loadSavedPreferences();
     _recordingSubscription = RecordingService.events.listen(
       _handleRecordingEvent,
       onError: (Object error) {
@@ -47,6 +50,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _recordingSubscription?.cancel();
     super.dispose();
+  }
+
+  Future<void> _loadSavedPreferences() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _microphoneEnabled = preferences.getBool('sf_microphone') ?? true);
   }
 
   void _handleRecordingEvent(Map<String, dynamic> event) {
@@ -233,7 +242,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const Spacer(),
         IconButton(
-          onPressed: () => _comingSoon('Settings'),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())).then((_) => _loadSavedPreferences()),
           style: IconButton.styleFrom(backgroundColor: _panel, foregroundColor: Colors.white70),
           icon: const Icon(Icons.tune_rounded),
           tooltip: 'Settings',
