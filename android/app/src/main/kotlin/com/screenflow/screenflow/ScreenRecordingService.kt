@@ -87,7 +87,7 @@ class ScreenRecordingService : Service() {
             prepareRecorder()
         } catch (error: Exception) {
             emitState("error", error.message ?: "Could not start recording.")
-            stopCapture()
+            stopCapture(completed = false)
         }
     }
 
@@ -178,7 +178,7 @@ class ScreenRecordingService : Service() {
         }
     }
 
-    private fun stopCapture(fromProjection: Boolean = false) {
+    private fun stopCapture(fromProjection: Boolean = false, completed: Boolean = true) {
         if (stopping) return
         stopping = true
 
@@ -198,17 +198,21 @@ class ScreenRecordingService : Service() {
             outputDescriptor = null
 
             outputUri?.let { uri ->
-                val values = ContentValues()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    values.put(MediaStore.Video.Media.IS_PENDING, 0)
+                if (completed) {
+                    val values = ContentValues()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        values.put(MediaStore.Video.Media.IS_PENDING, 0)
+                    }
+                    contentResolver.update(uri, values, null, null)
+                } else {
+                    contentResolver.delete(uri, null, null)
                 }
-                contentResolver.update(uri, values, null, null)
             }
             outputUri = null
 
             if (!fromProjection) projection?.stop()
             projection = null
-            emitState("stopped", "Recording saved to Movies/ScreenFlow.")
+            if (completed) emitState("stopped", "Recording saved to Movies/ScreenFlow.")
         } catch (error: Exception) {
             emitState("error", error.message ?: "Unable to finish recording.")
         } finally {
