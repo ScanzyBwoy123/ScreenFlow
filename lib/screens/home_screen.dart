@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../services/recording_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -8,20 +12,113 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  bool _floatingControlsEnabled = false;
-
   static const Color _accent = Color(0xFF77E4D2);
   static const Color _panel = Color(0xFF111820);
 
-  void _showComingSoon(String feature) {
+  StreamSubscription<Map<String, dynamic>>? _recordingSubscription;
+  String _recordingState = 'idle';
+  String _statusMessage = 'Ready when you are.';
+  bool _microphoneEnabled = true;
+  bool _busy = false;
+
+  bool get _isRecording => _recordingState == 'recording';
+  bool get _isPaused => _recordingState == 'paused';
+
+  @override
+  void initState() {
+    super.initState();
+    _recordingSubscription = RecordingService.events.listen(
+      _handleRecordingEvent,
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _recordingState = 'idle';
+          _statusMessage = 'Recording connection error: $error';
+          _busy = false;
+        });
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _recordingSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _handleRecordingEvent(Map<String, dynamic> event) {
+    if (!mounted) return;
+    final state = event['state'] as String? ?? 'idle';
+    final message = event['message'] as String? ?? '';
+    setState(() {
+      _recordingState = state == 'stopped' || state == 'error' ? 'idle' : state;
+      _statusMessage = message;
+      _busy = false;
+    });
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('$feature is part of the next implementation stage.'),
+          content: Text(message),
           behavior: SnackBarBehavior.floating,
         ),
       );
+  }
+
+  Future<void> _startRecording() async {
+    if (_busy || _isRecording || _isPaused) return;
+    setState(() {
+      _busy = true;
+      _statusMessage = 'Waiting for screen-capture permission…';
+    });
+    try {
+      await RecordingService.start(microphone: _microphoneEnabled);
+      if (!mounted) return;
+      setState(() => _busy = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _recordingState = 'idle';
+        _statusMessage = 'Could not start recording.';
+      });
+      _showMessage('ScreenFlow could not start: $error');
+    }
+  }
+
+  Future<void> _togglePause() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (_isPaused) {
+        await RecordingService.resume();
+      } else {
+        await RecordingService.pause();
+      }
+    } catch (error) {
+      _showMessage('Recording control failed: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await RecordingService.stop();
+    } catch (error) {
+      _showMessage('Could not stop recording: $error');
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _comingSoon(String feature) {
+    _showMessage('$feature will be added in the next development stage.');
   }
 
   @override
@@ -81,7 +178,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const Spacer(),
         IconButton(
-          onPressed: () => _showComingSoon('Settings'),
+          onPressed: () => _comingSoon('Settings'),
           style: IconButton.styleFrom(backgroundColor: _panel, foregroundColor: Colors.white70),
           icon: const Icon(Icons.tune_rounded),
           tooltip: 'Settings',
@@ -103,6 +200,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildRecordCard() {
+    final active = _isRecording || _isPaused;
+    final stateLabel = _isRecording ? 'RECORDING' : _isPaused ? 'PAUSED' : 'READY';
+    final stateColor = _isRecording ? const Color(0xFFFF7777) : _accent;
+
     return Container(
       padding: const EdgeInsets.all(21),
       decoration: BoxDecoration(
@@ -112,7 +213,7 @@ class _HomeScreenState extends State<HomeScreen> {
           end: Alignment.bottomRight,
           colors: [Color(0xFF1A3035), Color(0xFF111820), Color(0xFF10151D)],
         ),
-        border: Border.all(color: _accent.withValues(alpha: 0.17)),
+        border: Border.all(color: stateColor.withValues(alpha: 0.20)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -121,39 +222,79 @@ class _HomeScreenState extends State<HomeScreen> {
             const Expanded(child: Text('Screen recording', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-              decoration: BoxDecoration(color: _accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-              child: const Text('READY', style: TextStyle(color: _accent, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              decoration: BoxDecoration(color: stateColor.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+              child: Text(stateLabel, style: TextStyle(color: stateColor, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1)),
             ),
           ]),
           const SizedBox(height: 7),
-          const Text('Capture your apps, gameplay and tutorials.', style: TextStyle(color: Color(0xFF9AA6B2), fontSize: 12)),
-          const SizedBox(height: 25),
-          Center(
-            child: InkWell(
-              onTap: () => _showComingSoon('Screen recording'),
-              customBorder: const CircleBorder(),
-              child: Container(
-                width: 102,
-                height: 102,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _accent.withValues(alpha: 0.09),
-                  border: Border.all(color: _accent.withValues(alpha: 0.35), width: 1.5),
-                  boxShadow: [BoxShadow(color: _accent.withValues(alpha: 0.10), blurRadius: 28, spreadRadius: 5)],
-                ),
-                child: Center(
-                  child: Container(
-                    width: 58,
-                    height: 58,
-                    decoration: BoxDecoration(color: _accent, borderRadius: BorderRadius.circular(19)),
-                    child: const Icon(Icons.fiber_manual_record_rounded, color: Color(0xFF071310), size: 34),
+          Text(_statusMessage, style: const TextStyle(color: Color(0xFF9AA6B2), fontSize: 12)),
+          const SizedBox(height: 20),
+          if (!active) ...[
+            Center(
+              child: InkWell(
+                onTap: _busy ? null : _startRecording,
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: 102,
+                  height: 102,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _accent.withValues(alpha: 0.09),
+                    border: Border.all(color: _accent.withValues(alpha: 0.35), width: 1.5),
+                    boxShadow: [BoxShadow(color: _accent.withValues(alpha: 0.10), blurRadius: 28, spreadRadius: 5)],
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: 58,
+                      height: 58,
+                      decoration: BoxDecoration(color: _accent, borderRadius: BorderRadius.circular(19)),
+                      child: _busy
+                          ? const Padding(
+                              padding: EdgeInsets.all(17),
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF071310)),
+                            )
+                          : const Icon(Icons.fiber_manual_record_rounded, color: Color(0xFF071310), size: 34),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 17),
-          const Center(child: Text('TAP TO START RECORDING', style: TextStyle(color: Color(0xFFB7C5C9), fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.3))),
+            const SizedBox(height: 16),
+            const Center(child: Text('TAP TO START RECORDING', style: TextStyle(color: Color(0xFFB7C5C9), fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.3))),
+            const SizedBox(height: 15),
+            Row(
+              children: [
+                const Icon(Icons.mic_none_rounded, color: Color(0xFF9AA6B2), size: 19),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('Microphone audio', style: TextStyle(color: Color(0xFFB7C5C9), fontSize: 12))),
+                Switch.adaptive(
+                  value: _microphoneEnabled,
+                  activeTrackColor: _accent,
+                  onChanged: (value) => setState(() => _microphoneEnabled = value),
+                ),
+              ],
+            ),
+          ] else ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _ControlButton(
+                  icon: _isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                  label: _isPaused ? 'Resume' : 'Pause',
+                  onTap: _togglePause,
+                  busy: _busy,
+                ),
+                const SizedBox(width: 14),
+                _ControlButton(
+                  icon: Icons.stop_rounded,
+                  label: 'Stop',
+                  onTap: _stopRecording,
+                  busy: _busy,
+                  danger: true,
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -161,9 +302,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildQuickActions() {
     return Row(children: [
-      Expanded(child: _ActionTile(icon: Icons.camera_alt_rounded, title: 'Screenshot', subtitle: 'Capture screen', onTap: () => _showComingSoon('Screenshot capture'))),
+      Expanded(child: _ActionTile(icon: Icons.camera_alt_rounded, title: 'Screenshot', subtitle: 'Capture screen', onTap: () => _comingSoon('Screenshot capture'))),
       const SizedBox(width: 12),
-      Expanded(child: _ActionTile(icon: Icons.video_library_rounded, title: 'Recordings', subtitle: 'Your media', onTap: () => _showComingSoon('Media library'))),
+      Expanded(child: _ActionTile(icon: Icons.video_library_rounded, title: 'Recordings', subtitle: 'Your media', onTap: () => _comingSoon('Media library'))),
     ]);
   }
 
@@ -182,16 +323,9 @@ class _HomeScreenState extends State<HomeScreen> {
         const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Floating controls', style: TextStyle(fontWeight: FontWeight.w700)),
           SizedBox(height: 4),
-          Text('Quick access from any screen', style: TextStyle(color: Color(0xFF8E9AA5), fontSize: 11)),
+          Text('Android floating menu · coming next', style: TextStyle(color: Color(0xFF8E9AA5), fontSize: 11)),
         ])),
-        Switch.adaptive(
-          value: _floatingControlsEnabled,
-          activeTrackColor: _accent,
-          onChanged: (value) {
-            setState(() => _floatingControlsEnabled = value);
-            _showComingSoon('Android floating controls');
-          },
-        ),
+        const Icon(Icons.lock_clock_outlined, color: Color(0xFF84919C), size: 20),
       ]),
     );
   }
@@ -214,13 +348,44 @@ class _HomeScreenState extends State<HomeScreen> {
         SizedBox(height: 9),
         Text('Nothing captured yet', style: TextStyle(fontWeight: FontWeight.w600)),
         SizedBox(height: 4),
-        Text('Your screenshots and recordings will appear here.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF84919C), fontSize: 11)),
+        Text('Saved recordings will appear here. Library browsing is next.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF84919C), fontSize: 11)),
       ]),
     );
   }
 
   Widget _buildFooter() {
     return const Center(child: Text('MADE FOR EVERY MOMENT', style: TextStyle(color: Color(0xFF65717C), fontSize: 9, letterSpacing: 1.8, fontWeight: FontWeight.w600)));
+  }
+}
+
+class _ControlButton extends StatelessWidget {
+  const _ControlButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.busy,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool busy;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = danger ? const Color(0xFFFF7777) : const Color(0xFF77E4D2);
+    return FilledButton.tonalIcon(
+      onPressed: busy ? null : onTap,
+      icon: Icon(icon, color: color),
+      label: Text(label),
+      style: FilledButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: color.withValues(alpha: 0.12),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+      ),
+    );
   }
 }
 
