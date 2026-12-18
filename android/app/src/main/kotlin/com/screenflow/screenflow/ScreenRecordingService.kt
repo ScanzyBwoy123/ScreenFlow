@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
@@ -39,6 +40,7 @@ class ScreenRecordingService : Service() {
     private var imageReader: ImageReader? = null
     private var screenshotDisplay: VirtualDisplay? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var floatingControls: FloatingControlsOverlay? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -160,6 +162,7 @@ class ScreenRecordingService : Service() {
         mediaRecorder.start()
         emitState("recording", "Screen recording is active.")
         updateNotification("ScreenFlow is recording your screen")
+        showFloatingControlsIfEnabled()
     }
 
 
@@ -294,6 +297,7 @@ class ScreenRecordingService : Service() {
                 recorder?.pause()
                 emitState("paused", "Recording paused.")
                 updateNotification("ScreenFlow recording is paused")
+                floatingControls?.update(true)
             }
         } catch (error: Exception) {
             emitState("error", error.message ?: "Unable to pause recording.")
@@ -306,6 +310,7 @@ class ScreenRecordingService : Service() {
                 recorder?.resume()
                 emitState("recording", "Recording resumed.")
                 updateNotification("ScreenFlow is recording your screen")
+                floatingControls?.update(false)
             }
         } catch (error: Exception) {
             emitState("error", error.message ?: "Unable to resume recording.")
@@ -317,6 +322,8 @@ class ScreenRecordingService : Service() {
         stopping = true
 
         try {
+            floatingControls?.remove()
+            floatingControls = null
             virtualDisplay?.release()
             virtualDisplay = null
 
@@ -386,7 +393,20 @@ class ScreenRecordingService : Service() {
             .notify(NOTIFICATION_ID, buildNotification(message))
     }
 
+    private fun showFloatingControlsIfEnabled() {
+        val enabled = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
+            .getBoolean("flutter.floating_controls_enabled", false)
+        if (!enabled || !Settings.canDrawOverlays(this)) return
+        floatingControls = FloatingControlsOverlay(
+            this,
+            { shouldPause -> if (shouldPause) pauseCapture() else resumeCapture() },
+            { stopCapture() }
+        ).also { it.show() }
+    }
+
     override fun onDestroy() {
+        floatingControls?.remove()
+        floatingControls = null
         if (projection != null && !stopping) stopCapture()
         super.onDestroy()
     }
