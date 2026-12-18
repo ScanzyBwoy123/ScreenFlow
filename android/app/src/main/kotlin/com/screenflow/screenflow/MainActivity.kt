@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.provider.MediaStore
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -41,6 +42,19 @@ class MainActivity : FlutterActivity() {
         methods.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getRecordings" -> result.success(getRecordings())
+                "canDrawOverlays" -> result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
+                "requestOverlayPermission" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    }
+                    result.success(null)
+                }
+                "setFloatingControlsEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
+                        .edit().putBoolean("flutter.floating_controls_enabled", enabled).apply()
+                    result.success(null)
+                }
                 "captureScreenshot" -> {
                     screenshotRequested = true
                     requestScreenCapture()
