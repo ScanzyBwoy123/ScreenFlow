@@ -24,6 +24,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _busy = false;
   List<Map<String, dynamic>> _recordings = [];
   bool _loadingLibrary = false;
+  bool _floatingControlsEnabled = false;
 
   bool get _isRecording => _recordingState == 'recording';
   bool get _isPaused => _recordingState == 'paused';
@@ -55,7 +56,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadSavedPreferences() async {
     final preferences = await SharedPreferences.getInstance();
     if (!mounted) return;
-    setState(() => _microphoneEnabled = preferences.getBool('sf_microphone') ?? true);
+    setState(() {
+      _microphoneEnabled = preferences.getBool('sf_microphone') ?? true;
+      _floatingControlsEnabled = preferences.getBool('sf_floating_controls') ?? false;
+    });
   }
 
   void _handleRecordingEvent(Map<String, dynamic> event) {
@@ -181,6 +185,30 @@ class _HomeScreenState extends State<HomeScreen> {
       _showMessage('Could not stop recording: $error');
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _toggleFloatingControls() async {
+    if (_floatingControlsEnabled) {
+      await RecordingService.setFloatingControlsEnabled(false);
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool('sf_floating_controls', false);
+      if (mounted) setState(() => _floatingControlsEnabled = false);
+      _showMessage('Floating controls disabled.');
+      return;
+    }
+
+    final allowed = await RecordingService.canDrawOverlays();
+    if (!allowed) {
+      await RecordingService.requestOverlayPermission();
+      _showMessage('Allow ScreenFlow to display over other apps, then tap Enable again.');
+      return;
+    }
+
+    await RecordingService.setFloatingControlsEnabled(true);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('sf_floating_controls', true);
+    if (mounted) setState(() => _floatingControlsEnabled = true);
+    _showMessage('Floating controls enabled. Start a recording to display them.');
   }
 
   Future<void> _takeScreenshot() async {
@@ -397,12 +425,15 @@ class _HomeScreenState extends State<HomeScreen> {
           child: const Icon(Icons.bubble_chart_rounded, color: _accent),
         ),
         const SizedBox(width: 12),
-        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Floating controls', style: TextStyle(fontWeight: FontWeight.w700)),
-          SizedBox(height: 4),
-          Text('Android floating menu · coming next', style: TextStyle(color: Color(0xFF8E9AA5), fontSize: 11)),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Floating controls', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(_floatingControlsEnabled ? 'Ready to appear during recording' : 'Movable controls over other apps', style: const TextStyle(color: Color(0xFF8E9AA5), fontSize: 11)),
         ])),
-        const Icon(Icons.lock_clock_outlined, color: Color(0xFF84919C), size: 20),
+        TextButton(
+          onPressed: _toggleFloatingControls,
+          child: Text(_floatingControlsEnabled ? 'Disable' : 'Enable', style: const TextStyle(color: _accent, fontWeight: FontWeight.w700)),
+        ),
       ]),
     );
   }
