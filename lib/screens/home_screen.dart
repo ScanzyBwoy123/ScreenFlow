@@ -425,13 +425,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildRecordingTile(Map<String, dynamic> item) {
     final uri = item['uri'] as String;
+    final isImage = item['type'] == 'image';
+    final subtitle = isImage
+        ? 'Screenshot  ·  ${_formatSize(item['size'])}'
+        : '${_formatDuration(item['duration'])}  ·  ${_formatSize(item['size'])}';
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(17)),
       child: ListTile(
-        leading: Container(width: 48, height: 48, decoration: BoxDecoration(color: _accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(13)), child: const Icon(Icons.play_circle_fill_rounded, color: _accent, size: 29)),
+        leading: Container(width: 48, height: 48, decoration: BoxDecoration(color: _accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(13)), child: Icon(isImage ? Icons.image_rounded : Icons.play_circle_fill_rounded, color: _accent, size: 29)),
         title: Text(item['name'] as String? ?? 'ScreenFlow recording', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-        subtitle: Text('${_formatDuration(item['duration'])}  ·  ${_formatSize(item['size'])}', style: const TextStyle(color: Color(0xFF84919C), fontSize: 10)),
+        subtitle: Text(subtitle, style: const TextStyle(color: Color(0xFF84919C), fontSize: 10)),
         onTap: () async {
           try { await RecordingService.openRecording(uri); } catch (error) { _showMessage('Could not open video: $error'); }
         },
@@ -450,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> {
         SizedBox(height: 9),
         Text('Nothing captured yet', style: TextStyle(fontWeight: FontWeight.w600)),
         SizedBox(height: 4),
-        Text('Your ScreenFlow videos will appear here.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF84919C), fontSize: 11)),
+        Text('Your ScreenFlow videos and screenshots will appear here.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF84919C), fontSize: 11)),
       ]),
     );
   }
