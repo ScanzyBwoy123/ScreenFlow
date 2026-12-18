@@ -10,6 +10,10 @@ import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaRecorder
+import android.media.ImageReader
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -32,12 +36,16 @@ class ScreenRecordingService : Service() {
     private var outputDescriptor: ParcelFileDescriptor? = null
     private var microphoneEnabled = false
     private var stopping = false
+    private var imageReader: ImageReader? = null
+    private var screenshotDisplay: VirtualDisplay? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> startCapture(intent)
+            ACTION_SCREENSHOT -> startScreenshot(intent)
             ACTION_PAUSE -> pauseCapture()
             ACTION_RESUME -> resumeCapture()
             ACTION_STOP -> stopCapture()
@@ -154,6 +162,132 @@ class ScreenRecordingService : Service() {
         updateNotification("ScreenFlow is recording your screen")
     }
 
+
+    private fun startScreenshot(intent: Intent) {
+        createNotificationChannel()
+        val notification = buildNotification("Preparing screenshot…")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+
+        try {
+            val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+            val resultData = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(EXTRA_RESULT_DATA)
+            } ?: throw IllegalStateException("Missing screenshot permission data.")
+
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projection = manager.getMediaProjection(resultCode, resultData)
+                ?: throw IllegalStateException("Unable to start screenshot capture.")
+
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+            val width = metrics.widthPixels
+            val height = metrics.heightPixels
+            imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
+
+            projection?.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    finishScreenshot()
+                }
+            }, mainHandler)
+
+            imageReader?.setOnImageAvailableListener({ reader ->
+                val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+                try {
+                    val plane = image.planes[0]
+                    val pixelStride = plane.pixelStride
+                    val rowStride = plane.rowStride
+                    val rowPadding = rowStride - pixelStride * width
+                    val paddedWidth = width + rowPadding / pixelStride
+                    val source = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888)
+                    source.copyPixelsFromBuffer(plane.buffer)
+                    val bitmap = Bitmap.createBitmap(source, 0, 0, width, height)
+                    source.recycle()
+                    saveScreenshot(bitmap)
+                    bitmap.recycle()
+                } catch (error: Exception) {
+                    emitState("error", error.message ?: "Could not save screenshot.")
+                    finishScreenshot()
+                } finally {
+                    image.close()
+                }
+            }, mainHandler)
+
+            screenshotDisplay = projection?.createVirtualDisplay(
+                "ScreenFlowScreenshot",
+                width,
+                height,
+                metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader?.surface,
+                null,
+                mainHandler
+            ) ?: throw IllegalStateException("Could not capture the screen.")
+        } catch (error: Exception) {
+            emitState("error", error.message ?: "Screenshot capture failed.")
+            finishScreenshot()
+        }
+    }
+
+    private fun saveScreenshot(bitmap: Bitmap) {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "ScreenFlow_$stamp.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ScreenFlow")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("Could not create screenshot file.")
+        try {
+            contentResolver.openOutputStream(uri)?.use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
+                    throw IllegalStateException("Could not write screenshot image.")
+                }
+            } ?: throw IllegalStateException("Could not open screenshot file.")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                contentResolver.update(uri, ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null)
+            }
+            emitState("screenshot_saved", "Screenshot saved to Pictures/ScreenFlow.")
+        } catch (error: Exception) {
+            contentResolver.delete(uri, null, null)
+            throw error
+        } finally {
+            finishScreenshot()
+        }
+    }
+
+    private fun finishScreenshot() {
+        screenshotDisplay?.release()
+        screenshotDisplay = null
+        imageReader?.close()
+        imageReader = null
+        val activeProjection = projection
+        projection = null
+        try {
+            activeProjection?.stop()
+        } catch (_: Exception) {
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        stopSelf()
+    }
+
     private fun pauseCapture() {
         try {
             if (Build.VERSION.SDK_INT >= 24 && recorder != null) {
@@ -259,6 +393,7 @@ class ScreenRecordingService : Service() {
 
     companion object {
         const val ACTION_START = "com.screenflow.action.START"
+        const val ACTION_SCREENSHOT = "com.screenflow.action.SCREENSHOT"
         const val ACTION_PAUSE = "com.screenflow.action.PAUSE"
         const val ACTION_RESUME = "com.screenflow.action.RESUME"
         const val ACTION_STOP = "com.screenflow.action.STOP"
