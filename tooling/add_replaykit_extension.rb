@@ -19,7 +19,8 @@ unless project.targets.any? { |target| target.name == target_name }
     settings['TARGETED_DEVICE_FAMILY'] = '1,2'
     settings['GENERATE_INFOPLIST_FILE'] = 'NO'
     settings['INFOPLIST_FILE'] = 'ScreenFlowBroadcast/Info.plist'
-    settings['CODE_SIGN_ENTITLEMENTS'] = 'ScreenFlowBroadcast/ScreenFlowBroadcast.entitlements'
+    settings.delete('CODE_SIGN_ENTITLEMENTS')
+    settings['INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription'] = 'ScreenFlow saves your screen recordings to Photos.'
     settings['SKIP_INSTALL'] = 'YES'
     settings['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
   end
@@ -33,7 +34,8 @@ unless project.targets.any? { |target| target.name == target_name }
   group.new_file('ScreenFlowBroadcast.entitlements')
 
   runner.build_configurations.each do |config|
-    config.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'Runner/Runner.entitlements'
+    config.build_settings.delete('CODE_SIGN_ENTITLEMENTS')
+    config.build_settings['INFOPLIST_KEY_NSPhotoLibraryUsageDescription'] = 'ScreenFlow reads your saved recordings from Photos.'
   end
 
   embed_phase = runner.new_copy_files_build_phase('Embed App Extensions')
