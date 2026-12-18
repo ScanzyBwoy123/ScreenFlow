@@ -77,8 +77,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     try {
       await RecordingService.start(microphone: _microphoneEnabled);
-      if (!mounted) return;
-      setState(() => _busy = false);
+      // Keep controls locked until the native service reports recording or an error.
     } catch (error) {
       if (!mounted) return;
       setState(() {
