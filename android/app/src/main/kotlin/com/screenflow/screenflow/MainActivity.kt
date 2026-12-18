@@ -21,6 +21,7 @@ class MainActivity : FlutterActivity() {
     private lateinit var methods: MethodChannel
     private var microphoneRequested = true
     private var waitingForMicrophonePermission = false
+    private var screenshotRequested = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -40,6 +41,11 @@ class MainActivity : FlutterActivity() {
         methods.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getRecordings" -> result.success(getRecordings())
+                "captureScreenshot" -> {
+                    screenshotRequested = true
+                    requestScreenCapture()
+                    result.success("permission_requested")
+                }
                 "openRecording" -> {
                     val uri = call.argument<String>("uri")?.let(Uri::parse)
                     if (uri == null) result.error("INVALID_URI", "Recording URI is missing.", null)
@@ -164,12 +170,15 @@ class MainActivity : FlutterActivity() {
         if (requestCode != REQUEST_SCREEN_CAPTURE) return
 
         if (resultCode != Activity.RESULT_OK || data == null) {
+            screenshotRequested = false
             ScreenRecordingService.emitState("error", "Screen capture permission was not granted.")
             return
         }
 
+        val isScreenshot = screenshotRequested
+        screenshotRequested = false
         val serviceIntent = Intent(this, ScreenRecordingService::class.java).apply {
-            action = ScreenRecordingService.ACTION_START
+            action = if (isScreenshot) ScreenRecordingService.ACTION_SCREENSHOT else ScreenRecordingService.ACTION_START
             putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, resultCode)
             putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, data)
             putExtra(ScreenRecordingService.EXTRA_MICROPHONE, microphoneRequested)
