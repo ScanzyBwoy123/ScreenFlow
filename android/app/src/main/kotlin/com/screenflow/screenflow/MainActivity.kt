@@ -51,7 +51,7 @@ class MainActivity : FlutterActivity() {
                     if (uri == null) result.error("INVALID_URI", "Recording URI is missing.", null)
                     else try {
                         val view = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "video/mp4")
+                            setDataAndType(uri, contentResolver.getType(uri) ?: "video/mp4")
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         startActivity(view)
@@ -138,11 +138,47 @@ class MainActivity : FlutterActivity() {
                     "name" to cursor.getString(nameCol),
                     "dateAdded" to cursor.getLong(dateCol),
                     "duration" to cursor.getLong(durationCol),
-                    "size" to cursor.getLong(sizeCol)
+                    "size" to cursor.getLong(sizeCol),
+                    "type" to "video"
                 ))
             }
         }
-        return recordings
+        val imageProjection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.Images.Media.SIZE
+        )
+        val imageSelection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
+        } else {
+            "${MediaStore.Images.Media.DATA} LIKE ?"
+        }
+        contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            imageProjection,
+            imageSelection,
+            arrayOf("%Pictures/ScreenFlow%"),
+            "${MediaStore.Images.Media.DATE_ADDED} DESC"
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+            val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idCol)
+                val uri = Uri.withAppendedPath(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id.toString())
+                recordings.add(mapOf(
+                    "uri" to uri.toString(),
+                    "name" to cursor.getString(nameCol),
+                    "dateAdded" to cursor.getLong(dateCol),
+                    "duration" to 0L,
+                    "size" to cursor.getLong(sizeCol),
+                    "type" to "image"
+                ))
+            }
+        }
+        return recordings.sortedByDescending { it["dateAdded"] as? Long ?: 0L }
     }
 
     private fun requestScreenCapture() {
