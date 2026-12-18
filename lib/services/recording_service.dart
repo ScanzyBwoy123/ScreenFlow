@@ -12,6 +12,19 @@ class RecordingService {
         (event) => Map<String, dynamic>.from(event as Map),
       );
 
+  static Future<List<Map<String, dynamic>>> getRecordings() async {
+    final result = await _methods.invokeMethod<List<dynamic>>('getRecordings');
+    return (result ?? const [])
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
+  static Future<void> openRecording(String uri) =>
+      _methods.invokeMethod<void>('openRecording', <String, dynamic>{'uri': uri});
+
+  static Future<bool> deleteRecording(String uri) async =>
+      await _methods.invokeMethod<bool>('deleteRecording', <String, dynamic>{'uri': uri}) ?? false;
+
   static Future<void> start({required bool microphone}) async {
     await _methods.invokeMethod<String>(
       'startRecording',
