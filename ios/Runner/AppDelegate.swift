@@ -79,7 +79,7 @@ import ReplayKit
     private func listRecordings() -> [[String: Any]] {
         guard let directory = recordingsDirectory(),
               let urls = try? FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: Set<URLResourceKey>([.fileSizeKey, .creationDateKey])
+                at: directory, includingPropertiesForKeys: [.fileSizeKey, .creationDateKey]
               ) else { return [] }
         return urls.filter { $0.pathExtension.lowercased() == "mp4" }.map { url in
             let values = try? url.resourceValues(forKeys: Set<URLResourceKey>([.fileSizeKey, .creationDateKey]))
