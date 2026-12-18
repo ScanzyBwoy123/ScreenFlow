@@ -75,12 +75,22 @@ class FloatingControlsOverlay(
         stopButton.setOnClickListener { onStop() }
     }
 
-    fun show() {
-        if (attached || !android.provider.Settings.canDrawOverlays(context)) return
-        try {
+    fun show(): Boolean {
+        if (attached) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !android.provider.Settings.canDrawOverlays(context)
+        ) {
+            ScreenRecordingService.emitState("floating_controls_error", "ScreenFlow does not have permission to display its floating controls.")
+            return false
+        }
+        return try {
             windowManager.addView(root, layoutParams)
             attached = true
-        } catch (_: Exception) {
+            ScreenRecordingService.emitState("floating_controls_shown", "Floating recording controls are now visible.")
+            true
+        } catch (error: Exception) {
+            ScreenRecordingService.emitState("floating_controls_error", "Android could not display the floating controls: ${error.message ?: error.javaClass.simpleName}")
+            false
         }
     }
 
