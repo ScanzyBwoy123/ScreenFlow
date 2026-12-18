@@ -36,6 +36,18 @@ class RecordingService {
     await _methods.invokeMethod<String>('captureScreenshot');
   }
 
+  static Future<bool> canDrawOverlays() async =>
+      await _methods.invokeMethod<bool>('canDrawOverlays') ?? false;
+
+  static Future<void> requestOverlayPermission() =>
+      _methods.invokeMethod<void>('requestOverlayPermission');
+
+  static Future<void> setFloatingControlsEnabled(bool enabled) =>
+      _methods.invokeMethod<void>(
+        'setFloatingControlsEnabled',
+        <String, dynamic>{'enabled': enabled},
+      );
+
   static Future<void> pause() => _methods.invokeMethod<void>('pauseRecording');
   static Future<void> resume() => _methods.invokeMethod<void>('resumeRecording');
   static Future<void> stop() => _methods.invokeMethod<void>('stopRecording');
