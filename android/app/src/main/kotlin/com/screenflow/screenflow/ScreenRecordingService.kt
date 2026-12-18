@@ -396,7 +396,7 @@ class ScreenRecordingService : Service() {
     private fun showFloatingControlsIfEnabled() {
         val enabled = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
             .getBoolean("flutter.floating_controls_enabled", false)
-        if (!enabled || !Settings.canDrawOverlays(this)) return
+        if (!enabled || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this))) return
         floatingControls = FloatingControlsOverlay(
             this,
             { shouldPause -> if (shouldPause) pauseCapture() else resumeCapture() },
