@@ -63,11 +63,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final state = event['state'] as String? ?? 'idle';
     final message = event['message'] as String? ?? '';
     setState(() {
-      _recordingState = state == 'stopped' || state == 'error' ? 'idle' : state;
+      if (state == 'recording' || state == 'paused' || state == 'stopped' || state == 'error') {
+        _recordingState = state == 'stopped' || state == 'error' ? 'idle' : state;
+      }
       _statusMessage = message;
       _busy = false;
     });
-    if (state == 'stopped') _loadRecordings();
+    if (state == 'stopped' || state == 'screenshot_saved') _loadRecordings();
   }
 
   Future<void> _loadRecordings() async {
@@ -181,8 +183,19 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _comingSoon(String feature) {
-    _showMessage('$feature will be added in the next development stage.');
+  Future<void> _takeScreenshot() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMessage = 'Waiting for screenshot permission…';
+    });
+    try {
+      await RecordingService.captureScreenshot();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _showMessage('Screenshot capture failed: $error');
+    }
   }
 
   @override
@@ -366,7 +379,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildQuickActions() {
     return Row(children: [
-      Expanded(child: _ActionTile(icon: Icons.camera_alt_rounded, title: 'Screenshot', subtitle: 'Capture screen', onTap: () => _comingSoon('Screenshot capture'))),
+      Expanded(child: _ActionTile(icon: Icons.camera_alt_rounded, title: 'Screenshot', subtitle: 'Capture screen', onTap: _takeScreenshot)),
       const SizedBox(width: 12),
       Expanded(child: _ActionTile(icon: Icons.video_library_rounded, title: 'Recordings', subtitle: 'Your media', onTap: _loadRecordings)),
     ]);
