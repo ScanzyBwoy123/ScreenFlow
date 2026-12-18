@@ -4,8 +4,6 @@ import ReplayKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
-    private let methods = FlutterMethodChannel(name: "screenflow/recorder", binaryMessenger: nil)
-    private let events = FlutterEventChannel(name: "screenflow/recorder_events", binaryMessenger: nil)
     private let appGroup = "group.com.screenflow.shared"
 
     override func application(
