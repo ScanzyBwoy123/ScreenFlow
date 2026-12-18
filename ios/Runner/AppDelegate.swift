@@ -26,6 +26,9 @@ import Photos
                             return
                         }
                         self.showBroadcastPicker(from: controller)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                            RecordingEventStreamHandler.emit(["state": "recording", "message": "Use the iOS red recording indicator or Control Center to stop the broadcast."])
+                        }
                         result(nil)
                     }
                 }
@@ -119,16 +122,21 @@ import Photos
 }
 
 private final class RecordingEventStreamHandler: NSObject, FlutterStreamHandler {
+    private static var sharedEventSink: FlutterEventSink?
     private var eventSink: FlutterEventSink?
+
+    static func emit(_ event: [String: Any]) { sharedEventSink?(event) }
 
     func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
         eventSink = events
+        Self.sharedEventSink = events
         events(["state": "idle", "message": "Ready when you are."])
         return nil
     }
 
     func onCancel(withArguments arguments: Any?) -> FlutterError? {
         eventSink = nil
+        Self.sharedEventSink = nil
         return nil
     }
 }
