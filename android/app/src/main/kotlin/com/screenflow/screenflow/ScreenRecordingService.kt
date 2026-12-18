@@ -15,6 +15,7 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.view.WindowManager
@@ -28,6 +29,7 @@ class ScreenRecordingService : Service() {
     private var recorder: MediaRecorder? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var outputUri: Uri? = null
+    private var outputDescriptor: ParcelFileDescriptor? = null
     private var microphoneEnabled = false
     private var stopping = false
 
@@ -107,7 +109,7 @@ class ScreenRecordingService : Service() {
         outputUri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
             ?: throw IllegalStateException("Could not create video file.")
 
-        val descriptor = contentResolver.openFileDescriptor(outputUri!!, "w")
+        outputDescriptor = contentResolver.openFileDescriptor(outputUri!!, "w")
             ?: throw IllegalStateException("Could not open video file.")
 
         val mediaRecorder = if (Build.VERSION.SDK_INT >= 31) {
@@ -121,7 +123,7 @@ class ScreenRecordingService : Service() {
         if (microphoneEnabled) mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
         mediaRecorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
         mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        mediaRecorder.setOutputFile(descriptor.fileDescriptor)
+        mediaRecorder.setOutputFile(outputDescriptor!!.fileDescriptor)
         mediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
         mediaRecorder.setVideoSize(width, height)
         mediaRecorder.setVideoFrameRate(30)
@@ -147,7 +149,6 @@ class ScreenRecordingService : Service() {
         mediaRecorder.start()
         emitState("recording", "Screen recording is active.")
         updateNotification("ScreenFlow is recording your screen")
-        descriptor.close()
     }
 
     private fun pauseCapture() {
@@ -190,6 +191,8 @@ class ScreenRecordingService : Service() {
             recorder?.reset()
             recorder?.release()
             recorder = null
+            outputDescriptor?.close()
+            outputDescriptor = null
 
             outputUri?.let { uri ->
                 val values = ContentValues()
