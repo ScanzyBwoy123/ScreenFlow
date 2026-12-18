@@ -3,6 +3,8 @@ package com.screenflow.screenflow
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -37,6 +39,30 @@ class MainActivity : FlutterActivity() {
 
         methods.setMethodCallHandler { call, result ->
             when (call.method) {
+                "getRecordings" -> result.success(getRecordings())
+                "openRecording" -> {
+                    val uri = call.argument<String>("uri")?.let(Uri::parse)
+                    if (uri == null) result.error("INVALID_URI", "Recording URI is missing.", null)
+                    else try {
+                        val view = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "video/mp4")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(view)
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("OPEN_FAILED", error.message, null)
+                    }
+                }
+                "deleteRecording" -> {
+                    val uri = call.argument<String>("uri")?.let(Uri::parse)
+                    if (uri == null) result.error("INVALID_URI", "Recording URI is missing.", null)
+                    else try {
+                        result.success(contentResolver.delete(uri, null, null) > 0)
+                    } catch (error: Exception) {
+                        result.error("DELETE_FAILED", error.message, null)
+                    }
+                }
                 "startRecording" -> {
                     microphoneRequested = call.argument<Boolean>("microphone") ?: true
                     if (microphoneRequested &&
@@ -69,6 +95,48 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+
+    private fun getRecordings(): List<Map<String, Any?>> {
+        val recordings = mutableListOf<Map<String, Any?>>()
+        val projection = arrayOf(
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.DURATION,
+            MediaStore.Video.Media.SIZE
+        )
+        val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
+        } else {
+            "${MediaStore.Video.Media.DATA} LIKE ?"
+        }
+        contentResolver.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            arrayOf("%Movies/ScreenFlow%"),
+            "${MediaStore.Video.Media.DATE_ADDED} DESC"
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+            val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+            val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+            val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+            val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idCol)
+                val uri = Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id.toString())
+                recordings.add(mapOf(
+                    "uri" to uri.toString(),
+                    "name" to cursor.getString(nameCol),
+                    "dateAdded" to cursor.getLong(dateCol),
+                    "duration" to cursor.getLong(durationCol),
+                    "size" to cursor.getLong(sizeCol)
+                ))
+            }
+        }
+        return recordings
     }
 
     private fun requestScreenCapture() {
