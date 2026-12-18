@@ -70,6 +70,11 @@ jobs:
       - name: Generate iOS project scaffolding
         run: flutter create --org com.screenflow --project-name screenflow --platforms=ios .
 
+      - name: Configure ReplayKit broadcast extension
+        run: |
+          sudo gem install xcodeproj
+          ruby tooling/add_replaykit_extension.rb
+
       - name: Install dependencies
         run: flutter pub get
 
