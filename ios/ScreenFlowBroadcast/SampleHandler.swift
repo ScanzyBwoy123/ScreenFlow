@@ -1,5 +1,6 @@
 import ReplayKit
 import AVFoundation
+import Photos
 
 final class SampleHandler: RPBroadcastSampleHandler {
     private var writer: AVAssetWriter?
@@ -9,48 +10,31 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var sessionStarted = false
     private var outputURL: URL?
 
-    private let suiteName = "group.com.screenflow.shared"
-
     override func broadcastStarted(withSetupInfo setupInfo: [String : NSObject]?) {
-        let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: suiteName
-        )
-        guard let directory = container?.appendingPathComponent("Recordings", isDirectory: true) else {
-            finishBroadcastWithError(NSError(domain: "ScreenFlow", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "ScreenFlow shared storage is unavailable."
-            ]))
-            return
-        }
-
         do {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ScreenFlowRecordings", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let url = directory.appendingPathComponent("ScreenFlow_\(Int(Date().timeIntervalSince1970)).mp4")
             outputURL = url
             writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-            UserDefaults(suiteName: suiteName)?.set("recording", forKey: "broadcastState")
         } catch {
             finishBroadcastWithError(error)
         }
     }
 
-    override func broadcastPaused() {
-        UserDefaults(suiteName: suiteName)?.set("paused", forKey: "broadcastState")
-    }
-
-    override func broadcastResumed() {
-        UserDefaults(suiteName: suiteName)?.set("recording", forKey: "broadcastState")
-    }
+    override func broadcastPaused() {}
+    override func broadcastResumed() {}
 
     override func broadcastFinished() {
         finishWriter()
-        UserDefaults(suiteName: suiteName)?.set("stopped", forKey: "broadcastState")
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
         guard CMSampleBufferDataIsReady(sampleBuffer), let writer = writer else { return }
 
         if !sessionStarted, sampleBufferType == .video {
-            let description = CMSampleBufferGetFormatDescription(sampleBuffer)!
+            guard let description = CMSampleBufferGetFormatDescription(sampleBuffer) else { return }
             let dimensions = CMVideoFormatDescriptionGetDimensions(description)
             let settings: [String: Any] = [
                 AVVideoCodecKey: AVVideoCodecType.h264,
@@ -59,10 +43,12 @@ final class SampleHandler: RPBroadcastSampleHandler {
             ]
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
             input.expectsMediaDataInRealTime = true
-            if writer.canAdd(input) {
-                writer.add(input)
-                videoInput = input
+            guard writer.canAdd(input) else {
+                finishBroadcastWithError(NSError(domain: "ScreenFlow", code: 2, userInfo: [NSLocalizedDescriptionKey: "Unable to add video track."]))
+                return
             }
+            writer.add(input)
+            videoInput = input
             do {
                 try writer.startWriting()
                 writer.startSession(atSourceTime: CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
@@ -74,24 +60,22 @@ final class SampleHandler: RPBroadcastSampleHandler {
         }
 
         guard writer.status == .writing else { return }
-
         switch sampleBufferType {
         case .video:
             if let input = videoInput, input.isReadyForMoreMediaData { input.append(sampleBuffer) }
         case .audioApp:
-            appendAudio(sampleBuffer, to: &audioAppInput, mediaType: .audio)
+            appendAudio(sampleBuffer, to: &audioAppInput)
         case .audioMic:
-            appendAudio(sampleBuffer, to: &audioMicInput, mediaType: .audio)
+            appendAudio(sampleBuffer, to: &audioMicInput)
         @unknown default:
             break
         }
     }
 
-    private func appendAudio(_ sampleBuffer: CMSampleBuffer, to input: inout AVAssetWriterInput?, mediaType: AVMediaType) {
+    private func appendAudio(_ sampleBuffer: CMSampleBuffer, to input: inout AVAssetWriterInput?) {
         guard let writer = writer, sessionStarted else { return }
         if input == nil {
-            let description = CMSampleBufferGetFormatDescription(sampleBuffer)
-            let newInput = AVAssetWriterInput(mediaType: mediaType, outputSettings: nil, sourceFormatHint: description)
+            let newInput = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: CMSampleBufferGetFormatDescription(sampleBuffer))
             newInput.expectsMediaDataInRealTime = true
             if writer.canAdd(newInput) {
                 writer.add(newInput)
@@ -108,9 +92,16 @@ final class SampleHandler: RPBroadcastSampleHandler {
         videoInput?.markAsFinished()
         audioAppInput?.markAsFinished()
         audioMicInput?.markAsFinished()
-        writer.finishWriting {
-            if let url = self.outputURL {
-                UserDefaults(suiteName: self.suiteName)?.set(url.lastPathComponent, forKey: "lastRecording")
+        writer.finishWriting { [weak self] in
+            guard let self = self, writer.status == .completed, let url = self.outputURL else { return }
+            PHPhotoLibrary.shared().performChanges({
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+            }) { success, error in
+                try? FileManager.default.removeItem(at: url)
+                if !success {
+                    let failure = error ?? NSError(domain: "ScreenFlow", code: 3, userInfo: [NSLocalizedDescriptionKey: "Could not save recording to Photos."])
+                    self.finishBroadcastWithError(failure)
+                }
             }
         }
     }
