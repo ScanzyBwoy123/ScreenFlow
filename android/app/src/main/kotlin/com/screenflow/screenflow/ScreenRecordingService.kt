@@ -52,8 +52,11 @@ class ScreenRecordingService : Service() {
         createNotificationChannel()
         val notification = buildNotification("Preparing screen recording…")
         val foregroundType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                if (microphoneEnabled) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            if (microphoneEnabled && Build.VERSION.SDK_INT >= 34) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            types
         } else 0
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -209,7 +212,12 @@ class ScreenRecordingService : Service() {
         } catch (error: Exception) {
             emitState("error", error.message ?: "Unable to finish recording.")
         } finally {
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
             stopSelf()
             stopping = false
         }
