@@ -32,6 +32,10 @@ class RecordingService {
     );
   }
 
+  static Future<void> captureScreenshot() async {
+    await _methods.invokeMethod<String>('captureScreenshot');
+  }
+
   static Future<void> pause() => _methods.invokeMethod<void>('pauseRecording');
   static Future<void> resume() => _methods.invokeMethod<void>('resumeRecording');
   static Future<void> stop() => _methods.invokeMethod<void>('stopRecording');
