@@ -20,7 +20,8 @@ import ReplayKit
             guard let self = self else { return }
             switch call.method {
             case "startRecording":
-                self.showBroadcastPicker(from: controller, result: result)
+                self.showBroadcastPicker(from: controller)
+                result(nil)
             case "stopRecording":
                 CFNotificationCenterPostNotification(
                     CFNotificationCenterGetDarwinNotifyCenter(),
@@ -54,7 +55,7 @@ import ReplayKit
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
 
-    private func showBroadcastPicker(from controller: FlutterViewController, result: @escaping FlutterResult) {
+    private func showBroadcastPicker(from controller: FlutterViewController) {
         let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         picker.preferredExtension = "com.screenflow.screenflow.broadcast"
         picker.showsMicrophoneButton = true
@@ -62,10 +63,8 @@ import ReplayKit
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             if let button = picker.subviews.compactMap({ $0 as? UIButton }).first {
                 button.sendActions(for: .allEvents)
-                result(nil)
             } else {
                 picker.removeFromSuperview()
-                result(FlutterError(code: "PICKER_FAILED", message: "Could not open Apple's screen broadcast control.", details: nil))
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { picker.removeFromSuperview() }
         }
